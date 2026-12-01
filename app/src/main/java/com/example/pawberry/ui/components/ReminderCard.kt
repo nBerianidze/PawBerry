@@ -32,6 +32,8 @@ fun ReminderCard(
     petName: String?,
     onCompletedChange: (Boolean) -> Unit,
     onDelete: (() -> Unit)? = null,
+    onEdit: (() -> Unit)? = null,
+    highlighted: Boolean = false,
     deleteEnabled: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
@@ -40,7 +42,13 @@ fun ReminderCard(
 
     Card(
         modifier = modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        colors = CardDefaults.cardColors(
+            containerColor = if (highlighted) {
+                MaterialTheme.colorScheme.primaryContainer
+            } else {
+                MaterialTheme.colorScheme.surface
+            },
+        ),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
     ) {
         Row(
@@ -77,7 +85,14 @@ fun ReminderCard(
                 )
                 if (reminder.recurrence.frequency != RepeatFrequency.NONE) {
                     Text(
-                        text = "Repeats: ${reminder.recurrence.describe()}",
+                        text = reminder.recurrence.scheduleLine(reminder.dueDate, reminder.dueTime),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
+                    )
+                }
+                if (!reminder.notificationsEnabled) {
+                    Text(
+                        text = "Notifications off",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
                     )
@@ -91,12 +106,21 @@ fun ReminderCard(
                         MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
                     },
                 )
-                if (onDelete != null) {
-                    TextButton(
-                        onClick = { confirmDelete = true },
-                        enabled = deleteEnabled,
-                    ) {
-                        Text("Delete")
+                if (onEdit != null || onDelete != null) {
+                    Row {
+                        if (onEdit != null) {
+                            TextButton(onClick = onEdit, enabled = deleteEnabled) {
+                                Text("Edit")
+                            }
+                        }
+                        if (onDelete != null) {
+                            TextButton(
+                                onClick = { confirmDelete = true },
+                                enabled = deleteEnabled,
+                            ) {
+                                Text("Delete")
+                            }
+                        }
                     }
                 }
             }

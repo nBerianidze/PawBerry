@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,6 +18,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -25,10 +27,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.pawberry.data.db.PetEntity
+import com.example.pawberry.data.db.ReminderWithPet
+import com.example.pawberry.data.model.EarlyNotification
 import com.example.pawberry.data.model.RecurrenceRule
 import com.example.pawberry.data.model.RecurrenceUnit
 import com.example.pawberry.data.model.ReminderCategory
@@ -47,10 +52,13 @@ fun AddReminderScreen(
     onSave: (
         petId: String?,
         title: String,
+        description: String,
         category: ReminderCategory,
         dueDate: String,
         dueTime: String,
         recurrence: RecurrenceRule,
+        notificationsEnabled: Boolean,
+        earlyOffsetMinutes: Int,
     ) -> Unit,
     onCancel: () -> Unit,
     onClearError: () -> Unit,
@@ -58,30 +66,48 @@ fun AddReminderScreen(
     modifier: Modifier = Modifier,
     preselectedPetId: String? = null,
     preselectedCategory: ReminderCategory? = null,
+    existing: ReminderWithPet? = null,
+    screenTitle: String = if (existing == null) "Add Reminder" else "Edit Reminder",
 ) {
+    val initial = existing?.reminder
     var selectedPetId by rememberSaveable {
-        mutableStateOf(preselectedPetId ?: pets.firstOrNull()?.petId)
+        mutableStateOf(initial?.petId ?: preselectedPetId ?: pets.firstOrNull()?.petId)
     }
-    var title by rememberSaveable { mutableStateOf("") }
+    var title by rememberSaveable { mutableStateOf(initial?.title.orEmpty()) }
+    var description by rememberSaveable { mutableStateOf(initial?.description.orEmpty()) }
     var category by rememberSaveable {
-        mutableStateOf(preselectedCategory ?: ReminderCategory.VACCINATION)
+        mutableStateOf(
+            initial?.let { ReminderCategory.fromStored(it.category) }
+                ?: preselectedCategory
+                ?: ReminderCategory.VACCINATION,
+        )
     }
-    var dueDate by rememberSaveable { mutableStateOf("") }
-    var dueTime by rememberSaveable { mutableStateOf("") }
-    var repeatFrequency by rememberSaveable { mutableStateOf(RepeatFrequency.NONE) }
-    var intervalText by rememberSaveable { mutableStateOf("1") }
-    var unit by rememberSaveable { mutableStateOf(RecurrenceUnit.DAY) }
-    var selectedWeekDays by rememberSaveable { mutableStateOf(intArrayOf()) }
-    var monthDayText by rememberSaveable { mutableStateOf("") }
-    var endsOnDate by rememberSaveable { mutableStateOf(false) }
-    var endDate by rememberSaveable { mutableStateOf("") }
+    var dueDate by rememberSaveable { mutableStateOf(initial?.dueDate.orEmpty()) }
+    var dueTime by rememberSaveable { mutableStateOf(initial?.dueTime.orEmpty()) }
+    var notificationsEnabled by rememberSaveable { mutableStateOf(initial?.notificationsEnabled ?: true) }
+    var earlyNotification by rememberSaveable {
+        mutableStateOf(EarlyNotification.fromMinutes(initial?.earlyOffsetMinutes ?: 0))
+    }
+    var repeatFrequency by rememberSaveable {
+        mutableStateOf(initial?.recurrence?.frequency ?: RepeatFrequency.NONE)
+    }
+    var intervalText by rememberSaveable { mutableStateOf((initial?.recurrence?.interval ?: 1).toString()) }
+    var unit by rememberSaveable { mutableStateOf(initial?.recurrence?.unit ?: RecurrenceUnit.DAY) }
+    var selectedWeekDays by rememberSaveable {
+        mutableStateOf(initial?.recurrence?.weekDays?.toIntArray() ?: intArrayOf())
+    }
+    var monthDayText by rememberSaveable {
+        mutableStateOf(initial?.recurrence?.monthDay?.toString().orEmpty())
+    }
+    var endsOnDate by rememberSaveable { mutableStateOf(initial?.recurrence?.endsOnDate ?: false) }
+    var endDate by rememberSaveable { mutableStateOf(initial?.recurrence?.endDate.orEmpty()) }
 
     val selectedPet = remember(pets, selectedPetId) {
         pets.firstOrNull { it.petId == selectedPetId }
     }
 
     Column(modifier = modifier.fillMaxSize()) {
-        PawBerryTopBar(title = "Add Reminder", onBack = onCancel)
+        PawBerryTopBar(title = screenTitle, onBack = onCancel)
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -135,6 +161,17 @@ fun AddReminderScreen(
             )
             Spacer(modifier = Modifier.height(16.dp))
 
+            OutlinedTextField(
+                value = description,
+                onValueChange = {
+                    description = it
+                    onClearError()
+                },
+                label = { Text("Description") },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+
             DatePickerField(
                 label = "Date",
                 value = dueDate,
@@ -155,9 +192,16 @@ fun AddReminderScreen(
             )
             Spacer(modifier = Modifier.height(16.dp))
 
+            val repeatOptions = if (
+                repeatFrequency == RepeatFrequency.BIWEEKLY || repeatFrequency == RepeatFrequency.CUSTOM
+            ) {
+                RecurrenceRule.formChoices + repeatFrequency
+            } else {
+                RecurrenceRule.formChoices
+            }
             DropdownField(
-                label = "Repeat Frequency",
-                options = RepeatFrequency.entries,
+                label = "Repeat",
+                options = repeatOptions,
                 selectedOption = repeatFrequency,
                 optionLabel = { it.label },
                 onOptionSelected = {
@@ -254,6 +298,38 @@ fun AddReminderScreen(
                 }
             }
 
+            Spacer(modifier = Modifier.height(16.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "Notifications",
+                    style = MaterialTheme.typography.bodyLarge,
+                    modifier = Modifier.weight(1f),
+                )
+                Switch(
+                    checked = notificationsEnabled,
+                    onCheckedChange = {
+                        notificationsEnabled = it
+                        onClearError()
+                    },
+                )
+            }
+            if (notificationsEnabled) {
+                Spacer(modifier = Modifier.height(12.dp))
+                DropdownField(
+                    label = "Early notification",
+                    options = EarlyNotification.entries,
+                    selectedOption = earlyNotification,
+                    optionLabel = { it.label },
+                    onOptionSelected = {
+                        earlyNotification = it
+                        onClearError()
+                    },
+                )
+            }
+
             FormErrorText(message = errorMessage, modifier = Modifier.fillMaxWidth())
 
             Spacer(modifier = Modifier.height(24.dp))
@@ -269,12 +345,22 @@ fun AddReminderScreen(
                         endsOnDate = endsOnDate && repeatFrequency != RepeatFrequency.NONE,
                         endDate = endDate,
                     )
-                    onSave(selectedPetId, title, category, dueDate, dueTime, recurrence)
+                    onSave(
+                        selectedPetId,
+                        title,
+                        description,
+                        category,
+                        dueDate,
+                        dueTime,
+                        recurrence,
+                        notificationsEnabled,
+                        if (notificationsEnabled) earlyNotification.minutes else 0,
+                    )
                 },
                 enabled = pets.isNotEmpty() && !isBusy,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Text(if (isBusy) "Saving…" else "Save Reminder")
+                Text(if (isBusy) "Saving…" else if (existing == null) "Save Reminder" else "Update Reminder")
             }
             TextButton(onClick = onCancel) {
                 Text("Cancel")

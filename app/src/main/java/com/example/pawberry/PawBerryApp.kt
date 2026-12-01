@@ -21,6 +21,8 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -44,6 +46,7 @@ import com.example.pawberry.ui.RemindersScreen
 @Composable
 fun PawBerryApp(
     viewModel: PawBerryViewModel = viewModel(factory = PawBerryViewModel.Factory),
+    pendingReminderId: StateFlow<String?> = MutableStateFlow(null),
 ) {
     val navController = rememberNavController()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
@@ -54,6 +57,8 @@ fun PawBerryApp(
     val username by viewModel.username.collectAsStateWithLifecycle()
     val pets by viewModel.pets.collectAsStateWithLifecycle()
     val reminders by viewModel.reminders.collectAsStateWithLifecycle()
+    val highlightedReminderId by viewModel.highlightedReminderId.collectAsStateWithLifecycle()
+    val openedReminderId by pendingReminderId.collectAsStateWithLifecycle()
     val upcomingReminders by viewModel.upcomingReminders.collectAsStateWithLifecycle()
     val rewardPoints by viewModel.rewardPoints.collectAsStateWithLifecycle()
     val formError by viewModel.formError.collectAsStateWithLifecycle()
@@ -63,6 +68,16 @@ fun PawBerryApp(
     val userMessage by viewModel.userMessage.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val imageBaseUrl = viewModel.imageBaseUrl()
+
+    LaunchedEffect(openedReminderId, username) {
+        val reminderId = openedReminderId ?: return@LaunchedEffect
+        if (username.isBlank()) return@LaunchedEffect
+        viewModel.highlightReminder(reminderId)
+        navController.navigate(Routes.REMINDERS) {
+            popUpTo(Routes.HOME) { saveState = true }
+            launchSingleTop = true
+        }
+    }
 
     LaunchedEffect(userMessage) {
         val message = userMessage ?: return@LaunchedEffect
@@ -299,6 +314,10 @@ fun PawBerryApp(
                     reminders = reminders,
                     onCompletedChange = viewModel::setReminderCompleted,
                     onDeleteReminder = viewModel::deleteReminder,
+                    onEditReminder = { reminderId ->
+                        navController.navigate(Routes.editReminder(reminderId))
+                    },
+                    highlightedReminderId = highlightedReminderId,
                     onAddReminder = { navController.navigate(Routes.addReminder()) },
                     isBusy = isBusy,
                 )
@@ -327,8 +346,18 @@ fun PawBerryApp(
                 AddReminderScreen(
                     pets = pets,
                     errorMessage = formError,
-                    onSave = { petId, title, category, dueDate, dueTime, recurrence ->
-                        viewModel.addReminder(petId, title, category, dueDate, dueTime, recurrence) {
+                    onSave = { petId, title, description, category, dueDate, dueTime, recurrence, notifications, early ->
+                        viewModel.addReminder(
+                            petId,
+                            title,
+                            description,
+                            category,
+                            dueDate,
+                            dueTime,
+                            recurrence,
+                            notifications,
+                            early,
+                        ) {
                             navController.popBackStack()
                         }
                     },
@@ -336,6 +365,38 @@ fun PawBerryApp(
                     onClearError = viewModel::clearFormError,
                     preselectedPetId = preselectedPetId,
                     preselectedCategory = preselectedCategory,
+                    isBusy = isBusy,
+                )
+            }
+
+            composable(
+                route = Routes.EDIT_REMINDER,
+                arguments = listOf(navArgument(Routes.REMINDER_ID_ARG) { type = NavType.StringType }),
+            ) { backStackEntry ->
+                val reminderId = backStackEntry.arguments?.getString(Routes.REMINDER_ID_ARG).orEmpty()
+                val existing = reminders.firstOrNull { it.reminder.reminderId == reminderId }
+                AddReminderScreen(
+                    pets = pets,
+                    errorMessage = formError,
+                    existing = existing,
+                    onSave = { petId, title, description, category, dueDate, dueTime, recurrence, notifications, early ->
+                        viewModel.updateReminder(
+                            reminderId,
+                            petId,
+                            title,
+                            description,
+                            category,
+                            dueDate,
+                            dueTime,
+                            recurrence,
+                            notifications,
+                            early,
+                        ) {
+                            navController.popBackStack()
+                        }
+                    },
+                    onCancel = { navController.popBackStack() },
+                    onClearError = viewModel::clearFormError,
                     isBusy = isBusy,
                 )
             }

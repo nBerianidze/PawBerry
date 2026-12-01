@@ -84,6 +84,8 @@ data class RecurrenceDto(
     val unit: String? = null,
     val weekDays: List<Int>? = null,
     val monthDay: Int? = null,
+    val anchorMonth: Int? = null,
+    val anchorDay: Int? = null,
     val ends: String? = null,
     val endDate: String? = null,
 )
@@ -94,8 +96,12 @@ data class ReminderDto(
     val petName: String? = null,
     val title: String,
     val type: String? = null,
+    val description: String? = null,
     val date: String? = null,
     val time: String? = null,
+    val timezone: String? = null,
+    val notificationsEnabled: Boolean? = null,
+    val earlyOffsetMinutes: Int? = null,
     val repeat: String? = null,
     val recurrence: RecurrenceDto? = null,
     val completed: Boolean = false,
@@ -106,14 +112,28 @@ data class CreateReminderRequest(
     val title: String,
     val type: String,
     val date: String?,
+    val description: String,
     val time: String,
+    val timezone: String,
+    val notificationsEnabled: Boolean,
+    val earlyOffsetMinutes: Int,
     val repeat: String,
     val recurrence: RecurrenceDto,
 )
 
 data class UpdateReminderRequest(
-    val completed: Boolean? = null,
+    val pet: String? = null,
+    val title: String? = null,
+    val type: String? = null,
+    val description: String? = null,
+    val date: String? = null,
+    val time: String? = null,
+    val timezone: String? = null,
+    val notificationsEnabled: Boolean? = null,
+    val earlyOffsetMinutes: Int? = null,
+    val repeat: String? = null,
     val recurrence: RecurrenceDto? = null,
+    val completed: Boolean? = null,
 )
 
 data class UploadResponse(
@@ -168,6 +188,8 @@ fun RecurrenceDto.toRule(legacyRepeat: String?): RecurrenceRule {
         monthDay = monthDay?.takeIf { it in 1..31 },
         endsOnDate = ends.equals("on_date", ignoreCase = true),
         endDate = endDate.orEmpty(),
+        anchorMonth = anchorMonth?.takeIf { it in 1..12 },
+        anchorDay = anchorDay?.takeIf { it in 1..31 },
     )
 }
 
@@ -177,6 +199,8 @@ fun RecurrenceRule.toDto(): RecurrenceDto = RecurrenceDto(
     unit = unit.apiValue,
     weekDays = weekDays,
     monthDay = monthDay,
+    anchorMonth = anchorMonth,
+    anchorDay = anchorDay,
     ends = if (endsOnDate) "on_date" else "never",
     endDate = endDate.takeIf { it.isNotBlank() },
 )
@@ -199,6 +223,10 @@ fun ReminderDto.toReminderWithPet(): ReminderWithPet = ReminderWithPet(
         category = ReminderCategory.fromApi(type).name,
         dueDate = date.orEmpty(),
         dueTime = time.orEmpty(),
+        description = description.orEmpty(),
+        timeZoneId = timezone.orEmpty(),
+        notificationsEnabled = notificationsEnabled != false,
+        earlyOffsetMinutes = earlyOffsetMinutes ?: 0,
         recurrence = recurrence?.toRule(repeat) ?: RecurrenceDto().toRule(repeat),
         isCompleted = completed,
     ),

@@ -9,6 +9,7 @@ object Routes {
     const val MY_PETS = "my_pets"
     const val ADD_PET = "add_pet"
     const val REMINDERS = "reminders"
+    const val REMINDER_ID_ARG = "reminderId"
 
     const val PET_ID_ARG = "petId"
     const val CATEGORY_ARG = "category"
@@ -33,6 +34,9 @@ object Routes {
      * screen pre-selects that pet and category, opening it from Reminders does not.
      */
     const val ADD_REMINDER = "add_reminder?$PET_ID_ARG={$PET_ID_ARG}&$CATEGORY_ARG={$CATEGORY_ARG}"
+    const val EDIT_REMINDER = "edit_reminder/{$REMINDER_ID_ARG}"
+    fun editReminder(reminderId: String) = "edit_reminder/$reminderId"
+
     fun addReminder(petId: String? = null, category: String? = null): String =
         if (petId == null || category == null) {
             "add_reminder"

@@ -198,6 +198,7 @@ class PawBerryViewModel(
         _reminders.value = emptyList()
         _formError.value = null
         _emailError.value = null
+        _highlightedReminderId.value = null
     }
 
     fun addPet(
@@ -305,51 +306,39 @@ class PawBerryViewModel(
         return true
     }
 
+    private val _highlightedReminderId = MutableStateFlow<String?>(null)
+    val highlightedReminderId: StateFlow<String?> = _highlightedReminderId.asStateFlow()
+
+    fun highlightReminder(reminderId: String) {
+        _highlightedReminderId.value = reminderId
+    }
+
     fun addReminder(
         petId: String?,
         title: String,
+        description: String,
         category: ReminderCategory,
         dueDate: String,
         dueTime: String,
         recurrence: RecurrenceRule,
+        notificationsEnabled: Boolean,
+        earlyOffsetMinutes: Int,
         onSuccess: () -> Unit,
     ) {
-        if (petId.isNullOrBlank()) {
-            _formError.value = "Please choose a pet for this reminder."
-            return
-        }
-        if (title.isBlank()) {
-            _formError.value = "Please enter a reminder title."
-            return
-        }
-        if (dueDate.isBlank() || dueTime.isBlank()) {
-            _formError.value = "Please choose a due date and time."
-            return
-        }
-        if (recurrence.interval < 1) {
-            _formError.value = "Repeat interval must be at least 1."
-            return
-        }
-        if (recurrence.endsOnDate) {
-            if (recurrence.endDate.isBlank()) {
-                _formError.value = "Please choose an end date, or repeat indefinitely."
-                return
-            }
-            if (recurrence.endDate < dueDate) {
-                _formError.value = "The end date cannot be earlier than the reminder date."
-                return
-            }
-        }
+        if (!validateReminder(petId, title, dueDate, dueTime, recurrence)) return
 
         runRequest {
             try {
                 reminderRepository.insert(
-                    petId = petId,
+                    petId = petId.orEmpty(),
                     title = title.trim(),
+                    description = description.trim(),
                     category = category,
                     dueDate = dueDate,
                     dueTime = dueTime,
                     recurrence = recurrence,
+                    notificationsEnabled = notificationsEnabled,
+                    earlyOffsetMinutes = earlyOffsetMinutes,
                 )
                 refreshPetsAndReminders()
                 _formError.value = null
@@ -359,6 +348,81 @@ class PawBerryViewModel(
                 _formError.value = error.toUserMessage()
             }
         }
+    }
+
+    fun updateReminder(
+        reminderId: String,
+        petId: String?,
+        title: String,
+        description: String,
+        category: ReminderCategory,
+        dueDate: String,
+        dueTime: String,
+        recurrence: RecurrenceRule,
+        notificationsEnabled: Boolean,
+        earlyOffsetMinutes: Int,
+        onSuccess: () -> Unit,
+    ) {
+        if (!validateReminder(petId, title, dueDate, dueTime, recurrence)) return
+
+        runRequest {
+            try {
+                reminderRepository.update(
+                    reminderId = reminderId,
+                    petId = petId.orEmpty(),
+                    title = title.trim(),
+                    description = description.trim(),
+                    category = category,
+                    dueDate = dueDate,
+                    dueTime = dueTime,
+                    recurrence = recurrence,
+                    notificationsEnabled = notificationsEnabled,
+                    earlyOffsetMinutes = earlyOffsetMinutes,
+                )
+                refreshPetsAndReminders()
+                _formError.value = null
+                _userMessage.value = "Reminder updated."
+                onSuccess()
+            } catch (error: Exception) {
+                _formError.value = error.toUserMessage()
+            }
+        }
+    }
+
+    private fun validateReminder(
+        petId: String?,
+        title: String,
+        dueDate: String,
+        dueTime: String,
+        recurrence: RecurrenceRule,
+    ): Boolean {
+        if (petId.isNullOrBlank()) {
+            _formError.value = "Please choose a pet for this reminder."
+            return false
+        }
+        if (title.isBlank()) {
+            _formError.value = "Please enter a reminder title."
+            return false
+        }
+        if (dueDate.isBlank() || dueTime.isBlank()) {
+            _formError.value = "Please choose a due date and time."
+            return false
+        }
+        if (recurrence.interval < 1) {
+            _formError.value = "Repeat interval must be at least 1."
+            return false
+        }
+        if (recurrence.endsOnDate) {
+            if (recurrence.endDate.isBlank()) {
+                _formError.value = "Please choose an end date, or repeat indefinitely."
+                return false
+            }
+            if (recurrence.endDate < dueDate) {
+                _formError.value = "The end date cannot be earlier than the reminder date."
+                return false
+            }
+        }
+        return true
     }
 
     fun setReminderCompleted(reminderId: String, completed: Boolean) {

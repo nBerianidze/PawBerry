@@ -9,6 +9,10 @@ data class ReminderEntity(
     val category: String,
     val dueDate: String,
     val dueTime: String,
+    val description: String = "",
+    val timeZoneId: String = "",
+    val notificationsEnabled: Boolean = true,
+    val earlyOffsetMinutes: Int = 0,
     val recurrence: RecurrenceRule = RecurrenceRule(),
     val isCompleted: Boolean = false,
 ) {

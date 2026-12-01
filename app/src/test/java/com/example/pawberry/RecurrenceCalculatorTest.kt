@@ -3,6 +3,7 @@ package com.example.pawberry
 import com.example.pawberry.data.model.RecurrenceCalculator
 import com.example.pawberry.data.model.RecurrenceRule
 import com.example.pawberry.data.model.RepeatFrequency
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -40,6 +41,44 @@ class RecurrenceCalculatorTest {
     }
 
     @Test
+    fun monthlyClampsToTheEndOfAShortMonth() {
+        val next = RecurrenceCalculator.nextTriggerMillis(
+            dueDate = "2026-01-31",
+            dueTime = "09:00",
+            rule = RecurrenceRule(frequency = RepeatFrequency.MONTHLY, anchorDay = 31),
+            nowMillis = utcMillis("2026-02-01", "00:00"),
+            timeZoneId = "UTC",
+        )
+        assertEquals(utcMillis("2026-02-28", "09:00"), next)
+    }
+
+    @Test
+    fun yearlyLeapDayFallsBackThenReturns() {
+        val next = RecurrenceCalculator.nextTriggerMillis(
+            dueDate = "2024-02-29",
+            dueTime = "09:00",
+            rule = RecurrenceRule(
+                frequency = RepeatFrequency.YEARLY,
+                anchorMonth = 2,
+                anchorDay = 29,
+            ),
+            nowMillis = utcMillis("2024-03-01", "00:00"),
+            timeZoneId = "UTC",
+        )
+        assertEquals(utcMillis("2025-02-28", "09:00"), next)
+    }
+
+    @Test
+    fun scheduleLinesMatchTheReminderList() {
+        val daily = RecurrenceRule(frequency = RepeatFrequency.DAILY)
+        assertEquals("Every day at 8:00 PM", daily.scheduleLine("2026-05-03", "20:00"))
+        val weekly = RecurrenceRule(frequency = RepeatFrequency.WEEKLY)
+        assertEquals("Every week on Sunday", weekly.scheduleLine("2026-05-03", "20:00"))
+        assertEquals("Every month", RecurrenceRule(frequency = RepeatFrequency.MONTHLY).scheduleLine("", ""))
+        assertEquals("Every year", RecurrenceRule(frequency = RepeatFrequency.YEARLY).scheduleLine("", ""))
+    }
+
+    @Test
     fun endDateStopsRecurrence() {
         val next = RecurrenceCalculator.nextTriggerMillis(
             dueDate = "2020-01-01",
@@ -52,6 +91,11 @@ class RecurrenceCalculatorTest {
             nowMillis = System.currentTimeMillis(),
         )
         assertNull(next)
+    }
+
+    private fun utcMillis(isoDate: String, isoTime: String): Long {
+        val calendar = RecurrenceCalculator.calendarFrom(isoDate, isoTime, "UTC")
+        return calendar!!.timeInMillis
     }
 
     private fun isoDate(calendar: Calendar): String =

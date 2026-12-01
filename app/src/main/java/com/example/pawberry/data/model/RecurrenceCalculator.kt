@@ -3,15 +3,35 @@ package com.example.pawberry.data.model
 import java.util.Calendar
 
 object RecurrenceCalculator {
+    fun weekdayName(isoDate: String): String? {
+        val calendar = calendarFrom(isoDate, "12:00", "UTC") ?: return null
+        val index = calendar.get(Calendar.DAY_OF_WEEK) - 1
+        return RecurrenceRule.WEEKDAY_FULL.getOrNull(index)
+    }
+
+    fun earlyTriggerMillis(mainTriggerMillis: Long, offsetMinutes: Int, timeZoneId: String = ""): Long? {
+        if (offsetMinutes <= 0) return null
+        val zone = zoneOf(timeZoneId)
+        val calendar = Calendar.getInstance(zone).apply { timeInMillis = mainTriggerMillis }
+        if (offsetMinutes % (24 * 60) == 0) {
+            calendar.add(Calendar.DATE, -(offsetMinutes / (24 * 60)))
+        } else {
+            calendar.add(Calendar.MINUTE, -offsetMinutes)
+        }
+        val early = calendar.timeInMillis
+        return early.takeIf { it < mainTriggerMillis }
+    }
+
     fun nextTriggerMillis(
         dueDate: String,
         dueTime: String,
         rule: RecurrenceRule,
         nowMillis: Long = System.currentTimeMillis(),
+        timeZoneId: String = "",
     ): Long? {
-        val start = calendarFrom(dueDate, dueTime) ?: return null
+        val start = calendarFrom(dueDate, dueTime, timeZoneId) ?: return null
         val endMillis = if (rule.endsOnDate && rule.endDate.isNotBlank()) {
-            calendarFrom(rule.endDate, "23:59")?.timeInMillis
+            calendarFrom(rule.endDate, "23:59", timeZoneId)?.timeInMillis
         } else {
             null
         }
@@ -38,8 +58,17 @@ object RecurrenceCalculator {
             RepeatFrequency.DAILY -> calendar.add(Calendar.DATE, 1)
             RepeatFrequency.WEEKLY -> calendar.add(Calendar.WEEK_OF_YEAR, 1)
             RepeatFrequency.BIWEEKLY -> calendar.add(Calendar.WEEK_OF_YEAR, 2)
-            RepeatFrequency.MONTHLY -> addMonthsClamped(calendar, 1, original.get(Calendar.DAY_OF_MONTH))
-            RepeatFrequency.YEARLY -> calendar.add(Calendar.YEAR, 1)
+            RepeatFrequency.MONTHLY -> addMonthsClamped(
+                calendar,
+                1,
+                rule.anchorDay ?: rule.monthDay ?: original.get(Calendar.DAY_OF_MONTH),
+            )
+            RepeatFrequency.YEARLY -> addYearsClamped(
+                calendar,
+                1,
+                rule.anchorMonth ?: (original.get(Calendar.MONTH) + 1),
+                rule.anchorDay ?: original.get(Calendar.DAY_OF_MONTH),
+            )
             RepeatFrequency.CUSTOM -> when (rule.unit) {
                 RecurrenceUnit.DAY -> calendar.add(Calendar.DATE, interval)
                 RecurrenceUnit.WEEK -> {
@@ -58,9 +87,19 @@ object RecurrenceCalculator {
     }
 
     private fun addMonthsClamped(calendar: Calendar, months: Int, preferredDay: Int) {
+        calendar.set(Calendar.DAY_OF_MONTH, 1)
         calendar.add(Calendar.MONTH, months)
         val max = calendar.getActualMaximum(Calendar.DAY_OF_MONTH)
         calendar.set(Calendar.DAY_OF_MONTH, preferredDay.coerceIn(1, max))
+    }
+
+    private fun addYearsClamped(calendar: Calendar, years: Int, anchorMonth: Int, anchorDay: Int) {
+        val year = calendar.get(Calendar.YEAR) + years
+        calendar.set(Calendar.DAY_OF_MONTH, 1)
+        calendar.set(Calendar.YEAR, year)
+        calendar.set(Calendar.MONTH, (anchorMonth - 1).coerceIn(0, 11))
+        val max = calendar.getActualMaximum(Calendar.DAY_OF_MONTH)
+        calendar.set(Calendar.DAY_OF_MONTH, anchorDay.coerceIn(1, max))
     }
 
     private fun advanceToNextSelectedWeekday(calendar: Calendar, weekDays: List<Int>, interval: Int) {
@@ -81,7 +120,7 @@ object RecurrenceCalculator {
         }
     }
 
-    fun calendarFrom(isoDate: String, isoTime: String): Calendar? {
+    fun calendarFrom(isoDate: String, isoTime: String, timeZoneId: String = ""): Calendar? {
         val dateParts = isoDate.split("-")
         if (dateParts.size != 3) return null
         val year = dateParts[0].toIntOrNull() ?: return null
@@ -90,7 +129,7 @@ object RecurrenceCalculator {
         val timeParts = isoTime.split(":")
         val hour = timeParts.getOrNull(0)?.toIntOrNull() ?: 9
         val minute = timeParts.getOrNull(1)?.toIntOrNull() ?: 0
-        return Calendar.getInstance().apply {
+        return Calendar.getInstance(zoneOf(timeZoneId)).apply {
             set(Calendar.YEAR, year)
             set(Calendar.MONTH, month - 1)
             set(Calendar.DAY_OF_MONTH, day)
@@ -100,4 +139,7 @@ object RecurrenceCalculator {
             set(Calendar.MILLISECOND, 0)
         }
     }
+
+    private fun zoneOf(timeZoneId: String): java.util.TimeZone =
+        if (timeZoneId.isBlank()) java.util.TimeZone.getDefault() else java.util.TimeZone.getTimeZone(timeZoneId)
 }

@@ -23,6 +23,8 @@ fun RemindersScreen(
     reminders: List<ReminderWithPet>,
     onCompletedChange: (reminderId: String, completed: Boolean) -> Unit,
     onDeleteReminder: (reminderId: String, title: String) -> Unit,
+    onEditReminder: (reminderId: String) -> Unit,
+    highlightedReminderId: String? = null,
     onAddReminder: () -> Unit,
     isBusy: Boolean = false,
     modifier: Modifier = Modifier,
@@ -57,6 +59,8 @@ fun RemindersScreen(
                         onCompletedChange(item.reminder.reminderId, completed)
                     },
                     onDelete = { onDeleteReminder(item.reminder.reminderId, item.reminder.title) },
+                    onEdit = { onEditReminder(item.reminder.reminderId) },
+                    highlighted = item.reminder.reminderId == highlightedReminderId,
                     deleteEnabled = !isBusy,
                 )
             }
